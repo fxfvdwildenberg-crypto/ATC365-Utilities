@@ -10,6 +10,7 @@ A modular Discord bot for ATC365 built with Python 3.11+ and discord.py 2.x.
 - Staff hire, promotion and demotion with configurable role mappings
 - Do Not Disturb role toggle
 - Event announcements with Attend button and opt-in reminders
+- Welcome embed for new members, with avatar thumbnail and configurable message
 - Counting channel game with persistent count/user state
 - SQLite persistence and environment-based configuration
 
