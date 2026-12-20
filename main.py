@@ -27,6 +27,7 @@ EXTENSIONS = [
     "bot.cogs.welcome",
 ]
 
+
 class ATC365Bot(commands.Bot):
     def __init__(self):
         super().__init__(command_prefix=os.getenv("BOT_PREFIX", "!"), intents=INTENTS)
@@ -36,15 +37,25 @@ class ATC365Bot(commands.Bot):
         await self.db.connect()
         for ext in EXTENSIONS:
             await self.load_extension(ext)
-        guild_id = os.getenv("GUILD_ID", "").strip()
-        if guild_id.isdigit():
-            guild = discord.Object(id=int(guild_id))
-            self.tree.copy_global_to(guild=guild)
-            await self.tree.sync(guild=guild)
-            log.info("Synced commands to test guild %s", guild_id)
+
+        # Command registration is an HTTP API request. Keep it opt-in so normal
+        # restarts/reconnects do not repeatedly sync the command tree.
+        sync_commands = os.getenv("SYNC_COMMANDS", "false").strip().lower() in {
+            "1", "true", "yes", "on"
+        }
+        if sync_commands:
+            guild_id = os.getenv("GUILD_ID", "").strip()
+            if guild_id.isdigit():
+                guild = discord.Object(id=int(guild_id))
+                self.tree.copy_global_to(guild=guild)
+                await self.tree.sync(guild=guild)
+                log.info("Synced commands to test guild %s", guild_id)
+            else:
+                await self.tree.sync()
+                log.info("Synced global application commands")
         else:
-            await self.tree.sync()
-            log.info("Synced global application commands")
+            log.info("Skipped application-command sync (SYNC_COMMANDS is disabled)")
+
         self.add_view_persistent_views()
 
     def add_view_persistent_views(self):
@@ -59,18 +70,24 @@ class ATC365Bot(commands.Bot):
         await self.db.close()
         await super().close()
 
+
 bot = ATC365Bot()
+
 
 @bot.event
 async def on_ready():
     log.info("Logged in as %s (%s)", bot.user, bot.user.id if bot.user else "unknown")
+
 
 async def main():
     token = os.getenv("DISCORD_TOKEN", "").strip()
     if not token or token == "PUT_YOUR_BOT_TOKEN_HERE":
         raise RuntimeError("Set DISCORD_TOKEN in your .env file.")
     async with bot:
-        await bot.start(token)
+        # discord.py handles reconnect backoff internally; do not wrap this
+        # in a tight custom retry loop.
+        await bot.start(token, reconnect=True)
+
 
 if __name__ == "__main__":
     asyncio.run(main())
