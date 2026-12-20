@@ -83,19 +83,19 @@ class TicketPanelView(discord.ui.LayoutView):
         self.add_item(
             discord.ui.Container(
                 discord.ui.TextDisplay(
-                    "**Support**\\n"
+                    "**Support**\n"
                     "> Welcome to ATC365 Support. For any questions or partnership requests, "
-                    "feel free to contact us through our support system.\\n\\n"
+                    "feel free to contact us through our support system.\n\n"
                     "> We kindly ask that you maintain communication when submitting tickets. "
                     "We understand responses may take some time, please ensure you follow up "
-                    "within a reasonable period.\\n\\n"
+                    "within a reasonable period.\n\n"
                     "> <:badge:1508873552047243364> Any tickets left inactive for 24 hours "
                     "will be automatically closed."
                 ),
                 discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.large),
                 discord.ui.Section(
                     discord.ui.TextDisplay(
-                        "<:support:1539636928402685952> **General Support:**\\n"
+                        "<:support:1539636928402685952> **General Support:**\n"
                         "> *Open this ticket for any questions and/or concerns you may have "
                         "about the server that a staff member would be able to assist you with.*"
                     ),
@@ -105,7 +105,7 @@ class TicketPanelView(discord.ui.LayoutView):
                 ),
                 discord.ui.Section(
                     discord.ui.TextDisplay(
-                        "<:contact:1508875958977953793> **Partner Support:**\\n"
+                        "<:contact:1508875958977953793> **Partner Support:**\n"
                         "> *Open this ticket to request a partnership with our server. Your "
                         "server must follow all requirements, and follow Discord and Roblox "
                         "TOS and a drama free community.*"
@@ -188,12 +188,12 @@ async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str,
 
     staff_ping = " ".join(role.mention for role in staff_roles)
     first_text = (
-        f"**Hello {interaction.user.mention}**\\n"
-        "> You have opened a ticket.\\n"
+        f"**Hello {interaction.user.mention}**\n"
+        "> You have opened a ticket.\n"
         "> Please wait till support contacts you."
     )
     if staff_ping:
-        first_text += f"\\n\\n{staff_ping}"
+        first_text += f"\n\n{staff_ping}"
 
     opening_view = discord.ui.LayoutView(timeout=None)
     image_url = os.getenv("TICKET_OPEN_IMAGE_URL", "").strip()
@@ -207,8 +207,8 @@ async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str,
             accent_colour=None,
         )
     )
-    reason_text = "\\n\\n".join(
-        f"**{html.escape(label)}**\\n{html.escape(value)}"
+    reason_text = "\n\n".join(
+        f"**{discord.utils.escape_markdown(label)}**\n{discord.utils.escape_markdown(value)}"
         for label, value in answers
     )
     opening_view.add_item(
@@ -220,7 +220,7 @@ async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str,
     await channel.send(
         view=opening_view,
         allowed_mentions=discord.AllowedMentions(
-            roles=True, users=True, everyone=False
+            roles=staff_roles, users=[interaction.user], everyone=False
         ),
     )
     await channel.send(view=TicketControlsView(bot))
