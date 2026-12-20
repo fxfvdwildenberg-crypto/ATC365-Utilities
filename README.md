@@ -35,7 +35,7 @@ python main.py
 ```
 
 Set `GUILD_ID` to your ATC365 server ID for fast command registration while testing.
-If it is blank, commands sync globally (global command updates can take longer).
+Set `SYNC_COMMANDS=true` for one startup when you need to register or update slash commands, then set it back to `false`. With it disabled, ordinary restarts do not send command-sync requests.
 
 ## Configure ticket categories and staff roles
 Create Discord category channels and roles, then put their IDs in `.env`.
