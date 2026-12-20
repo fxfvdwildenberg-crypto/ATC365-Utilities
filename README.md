@@ -5,7 +5,7 @@ A modular Discord bot for ATC365 built with Python 3.11+ and discord.py 2.x.
 ## Features
 - Moderation: kick, ban, timeout, warnings and warning history
 - Giveaways with join buttons and automatic winner selection
-- Ticket panels for General Support and Partnership, with claim, personal staff greeting, close-with-reason, reopen and HTML transcripts
+- Components V2 ticket panel for General Support and Partnership, with staff-role pings, private ticket channels named support-username / partnership-username, claim, personal staff greeting, close-with-reason, reopen and HTML transcripts
 - Session announcements
 - Staff hire, promotion and demotion with configurable role mappings
 - Do Not Disturb role toggle
