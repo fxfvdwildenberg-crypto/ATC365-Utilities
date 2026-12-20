@@ -12,6 +12,45 @@ from bot.utils import atc_embed, env_int, is_staff, staff_role_ids
 TRANSCRIPT_DIR = Path("transcripts")
 
 
+class TicketIntakeModal(discord.ui.Modal):
+    def __init__(self, bot, ticket_type: str):
+        super().__init__(title="General Support" if ticket_type == "General Support" else "Partnership Request")
+        self.bot = bot
+        self.ticket_type = ticket_type
+        self.inputs = []
+
+        questions = (
+            [("question", "What is your question?", 1000)]
+            if ticket_type == "General Support"
+            else [
+                ("server_name", "What is your server name?", 100),
+                ("member_count", "How many members (excluding bots)?", 100),
+                ("server_link", "Please send a PERMANENT server link", 300),
+                ("why_partner", "Why would you like to partner?", 1000),
+                ("benefit", "How would this benefit both servers?", 1000),
+            ]
+        )
+        for custom_id, label, max_length in questions:
+            field = discord.ui.TextInput(
+                label=label,
+                custom_id=custom_id,
+                style=discord.TextStyle.paragraph if max_length > 300 else discord.TextStyle.short,
+                max_length=max_length,
+                required=True,
+            )
+            self.inputs.append(field)
+            self.add_item(field)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        answers = [(field.label, field.value.strip()) for field in self.inputs]
+        if any(not value for _, value in answers):
+            return await interaction.response.send_message(
+                "Please complete every field before submitting.", ephemeral=True
+            )
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        await create_ticket(self.bot, interaction, self.ticket_type, answers)
+
+
 class TicketOpenButton(discord.ui.Button):
     def __init__(self, bot, ticket_type: str, label: str, custom_id: str):
         super().__init__(
@@ -23,7 +62,7 @@ class TicketOpenButton(discord.ui.Button):
         self.ticket_type = ticket_type
 
     async def callback(self, interaction: discord.Interaction):
-        await create_ticket(self.bot, interaction, self.ticket_type)
+        await interaction.response.send_modal(TicketIntakeModal(self.bot, self.ticket_type))
 
 
 class TicketPanelView(discord.ui.LayoutView):
@@ -44,19 +83,19 @@ class TicketPanelView(discord.ui.LayoutView):
         self.add_item(
             discord.ui.Container(
                 discord.ui.TextDisplay(
-                    "**Support**\n"
+                    "**Support**\\n"
                     "> Welcome to ATC365 Support. For any questions or partnership requests, "
-                    "feel free to contact us through our support system.\n\n"
+                    "feel free to contact us through our support system.\\n\\n"
                     "> We kindly ask that you maintain communication when submitting tickets. "
                     "We understand responses may take some time, please ensure you follow up "
-                    "within a reasonable period.\n\n"
+                    "within a reasonable period.\\n\\n"
                     "> <:badge:1508873552047243364> Any tickets left inactive for 24 hours "
                     "will be automatically closed."
                 ),
                 discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.large),
                 discord.ui.Section(
                     discord.ui.TextDisplay(
-                        "<:support:1539636928402685952> **General Support:**\n"
+                        "<:support:1539636928402685952> **General Support:**\\n"
                         "> *Open this ticket for any questions and/or concerns you may have "
                         "about the server that a staff member would be able to assist you with.*"
                     ),
@@ -66,7 +105,7 @@ class TicketPanelView(discord.ui.LayoutView):
                 ),
                 discord.ui.Section(
                     discord.ui.TextDisplay(
-                        "<:contact:1508875958977953793> **Partner Support:**\n"
+                        "<:contact:1508875958977953793> **Partner Support:**\\n"
                         "> *Open this ticket to request a partnership with our server. Your "
                         "server must follow all requirements, and follow Discord and Roblox "
                         "TOS and a drama free community.*"
@@ -84,9 +123,9 @@ class TicketPanelView(discord.ui.LayoutView):
         )
 
 
-async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str):
+async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str, answers):
     if interaction.guild is None:
-        return await interaction.response.send_message(
+        return await interaction.followup.send(
             "Tickets can only be opened inside the ATC365 server.", ephemeral=True
         )
 
@@ -95,7 +134,7 @@ async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str)
         (interaction.guild_id, interaction.user.id),
     )
     if existing and interaction.guild.get_channel(existing["channel_id"]):
-        return await interaction.response.send_message(
+        return await interaction.followup.send(
             f"You already have an open ticket: <#{existing['channel_id']}>", ephemeral=True
         )
 
@@ -131,8 +170,6 @@ async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str)
             )
             staff_roles.append(role)
 
-    # Discord channel names are lowercase; the type prefix comes first and
-    # the opener's username is always the final part of the name.
     username = re.sub(
         r"[^a-z0-9-]", "", interaction.user.name.lower().replace(" ", "-")
     ).strip("-")[:35] or str(interaction.user.id)
@@ -150,21 +187,44 @@ async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str)
     )
 
     staff_ping = " ".join(role.mention for role in staff_roles)
-    opening_text = (
-        f"{interaction.user.mention} Welcome to your **{ticket_type}** ticket. "
-        "Please describe how we can help."
+    first_text = (
+        f"**Hello {interaction.user.mention}**\\n"
+        "> You have opened a ticket.\\n"
+        "> Please wait till support contacts you."
     )
     if staff_ping:
-        opening_text = f"{staff_ping}\n{opening_text}"
+        first_text += f"\\n\\n{staff_ping}"
 
+    opening_view = discord.ui.LayoutView(timeout=None)
+    image_url = os.getenv("TICKET_OPEN_IMAGE_URL", "").strip()
+    if image_url:
+        opening_view.add_item(
+            discord.ui.MediaGallery(discord.MediaGalleryItem(url=image_url))
+        )
+    opening_view.add_item(
+        discord.ui.Container(
+            discord.ui.TextDisplay(first_text),
+            accent_colour=None,
+        )
+    )
+    reason_text = "\\n\\n".join(
+        f"**{html.escape(label)}**\\n{html.escape(value)}"
+        for label, value in answers
+    )
+    opening_view.add_item(
+        discord.ui.Container(
+            discord.ui.TextDisplay(reason_text),
+            accent_colour=None,
+        )
+    )
     await channel.send(
-        opening_text,
-        view=TicketControlsView(bot),
+        view=opening_view,
         allowed_mentions=discord.AllowedMentions(
-            roles=True, users=False, everyone=False
+            roles=True, users=True, everyone=False
         ),
     )
-    await interaction.response.send_message(
+    await channel.send(view=TicketControlsView(bot))
+    await interaction.followup.send(
         f"Your ticket has been created: {channel.mention}", ephemeral=True
     )
 
