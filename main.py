@@ -24,6 +24,7 @@ EXTENSIONS = [
     "bot.cogs.community",
     "bot.cogs.staff",
     "bot.cogs.counting",
+    "bot.cogs.welcome",
 ]
 
 class ATC365Bot(commands.Bot):
