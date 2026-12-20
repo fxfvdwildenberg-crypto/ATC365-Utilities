@@ -1,0 +1,133 @@
+import re, html
+from pathlib import Path
+import discord
+from discord import app_commands
+from discord.ext import commands
+from bot.utils import atc_embed, env_int, is_staff, staff_role_ids
+
+TRANSCRIPT_DIR = Path("transcripts")
+
+class TicketPanelView(discord.ui.View):
+    def __init__(self, bot):
+        super().__init__(timeout=None)
+        self.bot = bot
+
+    @discord.ui.button(label="General Support", style=discord.ButtonStyle.primary, custom_id="atc365:ticket:support", emoji="🎫")
+    async def support(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.create_ticket(interaction, "General Support")
+
+    @discord.ui.button(label="Partnership", style=discord.ButtonStyle.secondary, custom_id="atc365:ticket:partnership", emoji="🤝")
+    async def partnership(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.create_ticket(interaction, "Partnership")
+
+    async def create_ticket(self, interaction, ticket_type):
+        existing = await self.bot.db.fetchone("SELECT channel_id FROM tickets WHERE guild_id=? AND opener_id=? AND status='open'", (interaction.guild_id, interaction.user.id))
+        if existing and interaction.guild.get_channel(existing["channel_id"]):
+            return await interaction.response.send_message(f"You already have an open ticket: <#{existing['channel_id']}>", ephemeral=True)
+        env_name = "TICKET_PARTNERSHIP_CATEGORY_ID" if ticket_type == "Partnership" else "TICKET_SUPPORT_CATEGORY_ID"
+        category_id = env_int(env_name)
+        category = interaction.guild.get_channel(category_id) if category_id else None
+        overwrites = {
+            interaction.guild.default_role: discord.PermissionOverwrite(view_channel=False),
+            interaction.user: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True),
+            interaction.guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, manage_channels=True, read_message_history=True),
+        }
+        for rid in staff_role_ids():
+            role = interaction.guild.get_role(rid)
+            if role:
+                overwrites[role] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
+        slug = re.sub(r"[^a-z0-9-]", "", interaction.user.name.lower().replace(" ", "-"))[:18] or "member"
+        prefix = "partner" if ticket_type == "Partnership" else "support"
+        channel = await interaction.guild.create_text_channel(f"{prefix}-{slug}", category=category if isinstance(category, discord.CategoryChannel) else None, overwrites=overwrites, topic=f"ATC365 ticket | opener={interaction.user.id} | type={ticket_type}")
+        await self.bot.db.execute("INSERT INTO tickets(channel_id,guild_id,opener_id,ticket_type) VALUES(?,?,?,?)", (channel.id, interaction.guild_id, interaction.user.id, ticket_type))
+        await channel.send(f"{interaction.user.mention} Welcome to your **{ticket_type}** ticket. Please describe how we can help.", view=TicketControlsView(self.bot))
+        await interaction.response.send_message(f"Your ticket has been created: {channel.mention}", ephemeral=True)
+
+class TicketControlsView(discord.ui.View):
+    def __init__(self, bot):
+        super().__init__(timeout=None)
+        self.bot = bot
+
+    @discord.ui.button(label="Claim", style=discord.ButtonStyle.success, custom_id="atc365:ticket:claim")
+    async def claim(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not is_staff(interaction.user):
+            return await interaction.response.send_message("Only ATC365 staff can claim tickets.", ephemeral=True)
+        row = await self.bot.db.fetchone("SELECT * FROM tickets WHERE channel_id=? AND status='open'", (interaction.channel_id,))
+        if not row:
+            return await interaction.response.send_message("This ticket is not open.", ephemeral=True)
+        await self.bot.db.execute("UPDATE tickets SET claimed_by=? WHERE channel_id=?", (interaction.user.id, interaction.channel_id))
+        saved = await self.bot.db.fetchone("SELECT greeting FROM staff_greetings WHERE user_id=?", (interaction.user.id,))
+        greeting = saved["greeting"] if saved else f"Hello! I'm {interaction.user.mention}, and I'll be helping you with this ticket."
+        await interaction.response.send_message(embed=atc_embed("Ticket claimed", greeting.replace("{user}", interaction.user.mention)))
+
+    @discord.ui.button(label="Close", style=discord.ButtonStyle.danger, custom_id="atc365:ticket:close")
+    async def close(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not is_staff(interaction.user):
+            return await interaction.response.send_message("Only staff can close tickets.", ephemeral=True)
+        await interaction.response.send_modal(CloseTicketModal(self.bot))
+
+    @discord.ui.button(label="Reopen", style=discord.ButtonStyle.primary, custom_id="atc365:ticket:reopen")
+    async def reopen(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not is_staff(interaction.user):
+            return await interaction.response.send_message("Only staff can reopen tickets.", ephemeral=True)
+        row = await self.bot.db.fetchone("SELECT * FROM tickets WHERE channel_id=?", (interaction.channel_id,))
+        if not row or row["status"] != "closed":
+            return await interaction.response.send_message("This ticket is not closed.", ephemeral=True)
+        await interaction.channel.set_permissions(interaction.guild.default_role, view_channel=False)
+        opener = interaction.guild.get_member(row["opener_id"])
+        if opener:
+            await interaction.channel.set_permissions(opener, view_channel=True, send_messages=True, read_message_history=True)
+        await self.bot.db.execute("UPDATE tickets SET status='open' WHERE channel_id=?", (interaction.channel_id,))
+        await interaction.response.send_message("Ticket reopened.")
+
+class CloseTicketModal(discord.ui.Modal, title="Close ticket"):
+    reason = discord.ui.TextInput(label="Reason", placeholder="Why is this ticket being closed?", max_length=500)
+
+    def __init__(self, bot):
+        super().__init__()
+        self.bot = bot
+
+    async def on_submit(self, interaction: discord.Interaction):
+        row = await self.bot.db.fetchone("SELECT * FROM tickets WHERE channel_id=? AND status='open'", (interaction.channel_id,))
+        if not row:
+            return await interaction.response.send_message("This ticket is not open.", ephemeral=True)
+        await interaction.response.send_message(f"Ticket closed. **Reason:** {self.reason.value}")
+        await self.bot.db.execute("UPDATE tickets SET status='closed' WHERE channel_id=?", (interaction.channel_id,))
+        await make_transcript(interaction.channel)
+        opener = interaction.guild.get_member(row["opener_id"])
+        if opener:
+            await interaction.channel.set_permissions(opener, view_channel=True, send_messages=False, read_message_history=True)
+        await interaction.channel.edit(name=f"closed-{interaction.channel.name}"[:95])
+
+async def make_transcript(channel):
+    TRANSCRIPT_DIR.mkdir(exist_ok=True)
+    messages = [m async for m in channel.history(limit=None, oldest_first=True)]
+    body = []
+    for m in messages:
+        content = html.escape(m.content or "[no text]")
+        body.append(f"<article><b>{html.escape(str(m.author))}</b> <time>{m.created_at.isoformat()}</time><p>{content}</p></article>")
+    doc = "<!doctype html><html><head><meta charset='utf-8'><title>ATC365 Ticket Transcript</title><style>body{font:15px Arial;max-width:900px;margin:2rem auto;background:#10141c;color:#eee}article{padding:1rem;border-bottom:1px solid #333}time{color:#aaa;font-size:12px}p{white-space:pre-wrap}</style></head><body>" + "".join(body) + "</body></html>"
+    (TRANSCRIPT_DIR / f"{channel.id}.html").write_text(doc, encoding="utf-8")
+
+class Tickets(commands.Cog):
+    def __init__(self, bot):
+        self.bot = bot
+
+    @app_commands.command(name="ticket_panel", description="Post the ATC365 ticket panel.")
+    @app_commands.checks.has_permissions(manage_guild=True)
+    async def ticket_panel(self, interaction: discord.Interaction):
+        embed = atc_embed("Support Centre", "Choose the ticket type below. Please open one ticket at a time and include the details staff need.")
+        await interaction.channel.send(embed=embed, view=TicketPanelView(self.bot))
+        await interaction.response.send_message("Ticket panel posted.", ephemeral=True)
+
+    @app_commands.command(name="ticket_greeting", description="Set your personal greeting used when you claim a ticket.")
+    async def ticket_greeting(self, interaction: discord.Interaction, message: str):
+        if not is_staff(interaction.user):
+            return await interaction.response.send_message("This command is for staff.", ephemeral=True)
+        if not message.strip() or len(message) > 300:
+            return await interaction.response.send_message("Greeting must be between 1 and 300 characters.", ephemeral=True)
+        await self.bot.db.execute("INSERT INTO staff_greetings(user_id,greeting) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET greeting=excluded.greeting", (interaction.user.id, message.strip()))
+        await interaction.response.send_message("Your ticket claim greeting has been saved. Use the {user} placeholder where you want your mention to appear.", ephemeral=True)
+
+async def setup(bot):
+    await bot.add_cog(Tickets(bot))
