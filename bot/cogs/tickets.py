@@ -263,11 +263,22 @@ class TicketControlsView(discord.ui.View):
             else f"Hello! I'm {interaction.user.mention}, and I'll be helping you with this ticket."
         )
         greeting_text = greeting.replace("{user}", interaction.user.mention)
-        await interaction.response.send_message(
-            content=f"**{interaction.user.display_name}**\n"
-                    f"{greeting_text}\n"
-                    f"![Profile picture]({interaction.user.display_avatar.url})"
-        )
+        await interaction.response.defer(ephemeral=True)
+        try:
+            webhook = await interaction.channel.create_webhook(name="ATC365 Ticket Greeting")
+            try:
+                await webhook.send(
+                    content=greeting_text,
+                    username=interaction.user.display_name,
+                    avatar_url=interaction.user.display_avatar.url,
+                )
+            finally:
+                await webhook.delete()
+        except discord.Forbidden:
+            await interaction.channel.send(
+                f"**{interaction.user.display_name}**\\n{greeting_text}"
+            )
+        await interaction.followup.send("Ticket claimed.", ephemeral=True)
 
     @discord.ui.button(label="Close", style=discord.ButtonStyle.danger, custom_id="atc365:ticket:close")
     async def close(self, interaction: discord.Interaction, button: discord.ui.Button):
