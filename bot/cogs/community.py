@@ -1,34 +1,51 @@
-import random, time
+import random
+import time
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 from bot.utils import atc_embed, env_int
 
-class GiveawayJoinView(discord.ui.View):
+class GiveawayJoinButton(discord.ui.Button):
     def __init__(self, bot):
-        super().__init__(timeout=None)
+        super().__init__(label="Enter giveaway", style=discord.ButtonStyle.success, custom_id="atc365:giveaway:join")
         self.bot = bot
 
-    @discord.ui.button(label="Enter giveaway", style=discord.ButtonStyle.success, custom_id="atc365:giveaway:join")
-    async def join(self, interaction: discord.Interaction, button: discord.ui.Button):
+    async def callback(self, interaction: discord.Interaction):
         row = await self.bot.db.fetchone("SELECT ended FROM giveaways WHERE message_id=?", (interaction.message.id,))
         if not row or row["ended"]:
             return await interaction.response.send_message("This giveaway has ended.", ephemeral=True)
         await self.bot.db.execute("INSERT OR IGNORE INTO giveaway_entries(message_id,user_id) VALUES(?,?)", (interaction.message.id, interaction.user.id))
-        await interaction.response.send_message("You're entered! Good luck.", ephemeral=True)
+        await interaction.response.send_message("You're entered. Good luck.", ephemeral=True)
 
-class EventAttendView(discord.ui.View):
-    def __init__(self, bot):
+class GiveawayJoinView(discord.ui.LayoutView):
+    def __init__(self, bot, details=""):
         super().__init__(timeout=None)
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay(f"**ATC365 | Giveaway**\\n{details}"),
+            discord.ui.ActionRow(GiveawayJoinButton(bot)),
+            accent_colour=None,
+        ))
+
+class EventAttendButton(discord.ui.Button):
+    def __init__(self, bot):
+        super().__init__(label="Attend", style=discord.ButtonStyle.primary, custom_id="atc365:event:attend")
         self.bot = bot
 
-    @discord.ui.button(label="Attend", style=discord.ButtonStyle.primary, custom_id="atc365:event:attend")
-    async def attend(self, interaction: discord.Interaction, button: discord.ui.Button):
+    async def callback(self, interaction: discord.Interaction):
         row = await self.bot.db.fetchone("SELECT message_id FROM events WHERE message_id=?", (interaction.message.id,))
         if not row:
             return await interaction.response.send_message("This event is no longer tracked.", ephemeral=True)
         await self.bot.db.execute("INSERT OR IGNORE INTO event_attendees(message_id,user_id) VALUES(?,?)", (interaction.message.id, interaction.user.id))
         await interaction.response.send_message("You're marked as attending. I'll remind you before the event.", ephemeral=True)
+
+class EventAttendView(discord.ui.LayoutView):
+    def __init__(self, bot, details=""):
+        super().__init__(timeout=None)
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay(f"**ATC365 | Upcoming event**\\n{details}"),
+            discord.ui.ActionRow(EventAttendButton(bot)),
+            accent_colour=None,
+        ))
 
 class Community(commands.Cog):
     def __init__(self, bot):
@@ -44,8 +61,8 @@ class Community(commands.Cog):
     @app_commands.checks.has_permissions(manage_guild=True)
     async def giveaway(self, interaction: discord.Interaction, prize: str, duration_minutes: app_commands.Range[int, 1, 10080], winners: app_commands.Range[int, 1, 20] = 1):
         ends = time.time() + duration_minutes * 60
-        embed = atc_embed("Giveaway", f"**Prize:** {prize}\n**Winners:** {winners}\n**Ends:** <t:{int(ends)}:R>\nClick below to enter.")
-        await interaction.response.send_message(embed=embed, view=GiveawayJoinView(self.bot))
+        details = f"**Prize:** {prize}\\n**Winners:** {winners}\\n**Ends:** <t:{int(ends)}:R>\\nUse the button below to enter."
+        await interaction.response.send_message(view=GiveawayJoinView(self.bot, details))
         msg = await interaction.original_response()
         await self.bot.db.execute("INSERT INTO giveaways(message_id,guild_id,channel_id,prize,ends_at,winners) VALUES(?,?,?,?,?,?)", (msg.id, interaction.guild_id, interaction.channel_id, prize, ends, winners))
 
@@ -61,7 +78,7 @@ class Community(commands.Cog):
                 try:
                     msg = await channel.fetch_message(row["message_id"])
                     await msg.edit(view=None)
-                    await channel.send("Giveaway ended. " + (", ".join(f"<@{u}>" for u in winners) if winners else "No valid entries.") + f"\n**Prize:** {row['prize']}")
+                    await channel.send("Giveaway ended. " + (", ".join(f"<@{u}>" for u in winners) if winners else "No valid entries.") + f"\\n**Prize:** {row['prize']}")
                 except discord.HTTPException:
                     pass
             await self.bot.db.execute("UPDATE giveaways SET ended=1 WHERE message_id=?", (row["message_id"],))
@@ -74,8 +91,8 @@ class Community(commands.Cog):
     @app_commands.checks.has_permissions(manage_events=True)
     async def event_announce(self, interaction: discord.Interaction, title: str, starts_in_minutes: app_commands.Range[int, 1, 43200], reminder_minutes: app_commands.Range[int, 1, 1440] = 15):
         starts = time.time() + starts_in_minutes * 60
-        embed = atc_embed("Upcoming event", f"**{title}**\nStarts <t:{int(starts)}:F> (<t:{int(starts)}:R>).\nClick **Attend** to receive a reminder {reminder_minutes} minutes before it starts.")
-        await interaction.response.send_message(embed=embed, view=EventAttendView(self.bot))
+        details = f"**{title}**\\nStarts <t:{int(starts)}:F> (<t:{int(starts)}:R>).\\nSelect Attend to receive a reminder {reminder_minutes} minutes before it starts."
+        await interaction.response.send_message(view=EventAttendView(self.bot, details))
         msg = await interaction.original_response()
         await self.bot.db.execute("INSERT INTO events(message_id,guild_id,channel_id,title,starts_at,reminder_minutes) VALUES(?,?,?,?,?,?)", (msg.id, interaction.guild_id, interaction.channel_id, title, starts, reminder_minutes))
 
@@ -101,8 +118,7 @@ class Community(commands.Cog):
     @app_commands.command(name="session_announce", description="Announce an ATC365 session.")
     @app_commands.checks.has_permissions(manage_messages=True)
     async def session_announce(self, interaction: discord.Interaction, session_type: str, location: str, details: str = "Join the server and follow staff instructions."):
-        embed = atc_embed("Session announcement", f"**Session:** {session_type}\n**Location:** {location}\n\n{details}")
-        await interaction.response.send_message(embed=embed)
+        await interaction.response.send_message(view=atc_embed("Session announcement", f"**Session:** {session_type}\\n**Location:** {location}\\n\\n{details}"))
 
     @app_commands.command(name="dnd", description="Toggle your Do Not Disturb staff role.")
     async def dnd(self, interaction: discord.Interaction):
