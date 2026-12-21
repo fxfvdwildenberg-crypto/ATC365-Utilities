@@ -20,7 +20,7 @@ class Database:
         CREATE TABLE IF NOT EXISTS tickets (
             channel_id INTEGER PRIMARY KEY, guild_id INTEGER NOT NULL,
             opener_id INTEGER NOT NULL, ticket_type TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'open', claimed_by INTEGER,
+            status TEXT NOT NULL DEFAULT 'open', claimed_by INTEGER, pending_close_at REAL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         CREATE TABLE IF NOT EXISTS giveaways (
@@ -48,6 +48,9 @@ class Database:
             current_count INTEGER NOT NULL DEFAULT 0, last_user_id INTEGER
         );
         """)
+        columns = await self.conn.execute_fetchall("PRAGMA table_info(tickets)")
+        if not any(column["name"] == "pending_close_at" for column in columns):
+            await self.conn.execute("ALTER TABLE tickets ADD COLUMN pending_close_at REAL")
         await self.conn.commit()
 
     async def execute(self, query, params=()):
