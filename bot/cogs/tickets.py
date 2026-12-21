@@ -375,21 +375,7 @@ class CloseTicketModal(discord.ui.Modal, title="Request ticket closure"):
             "UPDATE tickets SET pending_close_at=? WHERE channel_id=?",
             (deadline, interaction.channel_id),
         )
-        request_view = discord.ui.LayoutView(timeout=None)
-        request_view.add_item(discord.ui.Container(
-            discord.ui.TextDisplay(
-                "**Ticket closure requested**\n"
-                f"Staff has requested to close this ticket. Reason: {self.reason.value}\n\n"
-                "Reply in this ticket or select **Keep open** within 24 hours. "
-                "If there is no response, the ticket will automatically close."
-            ),
-            discord.ui.Section(
-                discord.ui.TextDisplay("You can keep this ticket open if you still need help."),
-                accessory=KeepTicketOpenButton(self.bot),
-            ),
-            accent_colour=None,
-        ))
-        await interaction.response.send_message(view=request_view)
+        await interaction.response.send_message(view=KeepTicketOpenView(self.bot, self.reason.value))
 
 
 async def make_transcript(channel):
