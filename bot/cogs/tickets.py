@@ -181,7 +181,7 @@ class TicketPanelView(discord.ui.LayoutView):
 class ReportPanelView(discord.ui.LayoutView):
     def __init__(self, bot):
         super().__init__(timeout=None)
-        image_url = os.getenv("REPORT_PANEL_IMAGE_URL", "").strip()
+        image_url = os.getenv("REPORT_PANEL_IMAGE_URL", "").strip() or "https://cdn.discordapp.com/attachments/1584498497359708210/1584580313214877716/about_us_20261221_144125_0000.png?ex=6b2a8aea&is=6b29396a&hm=015a592d235029a64a4524c65afef27c5e71849097bad4d53f81473c6fecc29f&"
         if image_url:
             self.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(media=image_url)))
         self.add_item(discord.ui.Container(
