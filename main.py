@@ -38,9 +38,9 @@ class ATC365Bot(commands.Bot):
         for ext in EXTENSIONS:
             await self.load_extension(ext)
 
-        # Command registration is an HTTP API request. Keep it opt-in so normal
-        # restarts/reconnects do not repeatedly sync the command tree.
-        sync_commands = os.getenv("SYNC_COMMANDS", "false").strip().lower() in {
+        # Sync once on startup by default so slash commands become available.
+        # Set SYNC_COMMANDS=false in .env to disable syncing on later restarts.
+        sync_commands = os.getenv("SYNC_COMMANDS", "true").strip().lower() in {
             "1", "true", "yes", "on"
         }
         if sync_commands:
