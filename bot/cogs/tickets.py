@@ -1,11 +1,12 @@
 import re
 import html
 import os
+import time
 from pathlib import Path
 
 import discord
 from discord import app_commands
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from bot.utils import atc_embed, env_int, is_staff, staff_role_ids
 
@@ -261,10 +262,11 @@ class TicketControlsView(discord.ui.View):
             if saved
             else f"Hello! I'm {interaction.user.mention}, and I'll be helping you with this ticket."
         )
+        greeting_text = greeting.replace("{user}", interaction.user.mention)
         await interaction.response.send_message(
-            embed=atc_embed(
-                "Ticket claimed", greeting.replace("{user}", interaction.user.mention)
-            )
+            content=f"**{interaction.user.display_name}**\n"
+                    f"{greeting_text}\n"
+                    f"![Profile picture]({interaction.user.display_avatar.url})"
         )
 
     @discord.ui.button(label="Close", style=discord.ButtonStyle.danger, custom_id="atc365:ticket:close")
@@ -306,7 +308,30 @@ class TicketControlsView(discord.ui.View):
         await interaction.response.send_message("Ticket reopened.")
 
 
-class CloseTicketModal(discord.ui.Modal, title="Close ticket"):
+class KeepTicketOpenButton(discord.ui.Button):
+    def __init__(self, bot):
+        super().__init__(label="Keep open", style=discord.ButtonStyle.primary, custom_id="atc365:ticket:keep_open")
+        self.bot = bot
+
+    async def callback(self, interaction: discord.Interaction):
+        row = await self.bot.db.fetchone(
+            "SELECT opener_id, status FROM tickets WHERE channel_id=?",
+            (interaction.channel_id,),
+        )
+        if not row or row["status"] != "open":
+            return await interaction.response.send_message("This ticket is no longer open.", ephemeral=True)
+        if interaction.user.id != row["opener_id"] and not is_staff(interaction.user):
+            return await interaction.response.send_message("Only the ticket requester or staff can keep this ticket open.", ephemeral=True)
+        await self.bot.db.execute(
+            "UPDATE tickets SET pending_close_at=NULL WHERE channel_id=?",
+            (interaction.channel_id,),
+        )
+        await interaction.response.send_message("The closure request has been cancelled. The ticket will remain open.")
+        self.disabled = True
+        await interaction.message.edit(view=self.view)
+
+
+class CloseTicketModal(discord.ui.Modal, title="Request ticket closure"):
     reason = discord.ui.TextInput(
         label="Reason",
         placeholder="Why is this ticket being closed?",
@@ -326,25 +351,26 @@ class CloseTicketModal(discord.ui.Modal, title="Close ticket"):
             return await interaction.response.send_message(
                 "This ticket is not open.", ephemeral=True
             )
-        await interaction.response.send_message(
-            f"Ticket closed. **Reason:** {self.reason.value}"
-        )
+        deadline = time.time() + 24 * 60 * 60
         await self.bot.db.execute(
-            "UPDATE tickets SET status='closed' WHERE channel_id=?",
-            (interaction.channel_id,),
+            "UPDATE tickets SET pending_close_at=? WHERE channel_id=?",
+            (deadline, interaction.channel_id),
         )
-        await make_transcript(interaction.channel)
-        opener = interaction.guild.get_member(row["opener_id"])
-        if opener:
-            await interaction.channel.set_permissions(
-                opener,
-                view_channel=True,
-                send_messages=False,
-                read_message_history=True,
-            )
-        await interaction.channel.edit(
-            name=f"closed-{interaction.channel.name}"[:95]
-        )
+        request_view = discord.ui.LayoutView(timeout=None)
+        request_view.add_item(discord.ui.Container(
+            discord.ui.TextDisplay(
+                "**Ticket closure requested**\n"
+                f"Staff has requested to close this ticket. Reason: {self.reason.value}\n\n"
+                "Reply in this ticket or select **Keep open** within 24 hours. "
+                "If there is no response, the ticket will automatically close."
+            ),
+            discord.ui.Section(
+                discord.ui.TextDisplay("You can keep this ticket open if you still need help."),
+                accessory=KeepTicketOpenButton(self.bot),
+            ),
+            accent_colour=None,
+        ))
+        await interaction.response.send_message(view=request_view)
 
 
 async def make_transcript(channel):
@@ -371,6 +397,35 @@ async def make_transcript(channel):
 class Tickets(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+        self.auto_close_loop.start()
+
+    def cog_unload(self):
+        self.auto_close_loop.cancel()
+
+    @tasks.loop(seconds=60)
+    async def auto_close_loop(self):
+        rows = await self.bot.db.fetchall(
+            "SELECT * FROM tickets WHERE status='open' AND pending_close_at IS NOT NULL AND pending_close_at<=?",
+            (time.time(),),
+        )
+        for row in rows:
+            channel = self.bot.get_channel(row["channel_id"])
+            if not channel:
+                continue
+            await self.bot.db.execute(
+                "UPDATE tickets SET status='closed', pending_close_at=NULL WHERE channel_id=?",
+                (channel.id,),
+            )
+            await make_transcript(channel)
+            opener = channel.guild.get_member(row["opener_id"])
+            if opener:
+                await channel.set_permissions(opener, view_channel=True, send_messages=False, read_message_history=True)
+            await channel.edit(name=f"closed-{channel.name}"[:95])
+            await channel.send("This ticket was automatically closed because there was no response to the closure request.")
+
+    @auto_close_loop.before_loop
+    async def before_auto_close(self):
+        await self.bot.wait_until_ready()
 
     @app_commands.command(name="ticket_panel", description="Post the ATC365 ticket panel.")
     @app_commands.checks.has_permissions(manage_guild=True)
