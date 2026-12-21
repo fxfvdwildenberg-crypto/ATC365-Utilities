@@ -76,7 +76,7 @@ class TicketPanelView(discord.ui.LayoutView):
         if image_url:
             self.add_item(
                 discord.ui.MediaGallery(
-                    discord.MediaGalleryItem(url=image_url)
+                    discord.MediaGalleryItem(media=image_url)
                 )
             )
 
@@ -199,7 +199,7 @@ async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str,
     image_url = os.getenv("TICKET_OPEN_IMAGE_URL", "").strip()
     if image_url:
         opening_view.add_item(
-            discord.ui.MediaGallery(discord.MediaGalleryItem(url=image_url))
+            discord.ui.MediaGallery(discord.MediaGalleryItem(media=image_url))
         )
     opening_view.add_item(
         discord.ui.Container(
