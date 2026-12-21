@@ -52,6 +52,64 @@ class TicketIntakeModal(discord.ui.Modal):
         await create_ticket(self.bot, interaction, self.ticket_type, answers)
 
 
+class ReportIntakeModal(discord.ui.Modal, title="Report someone"):
+    reported_username = discord.ui.TextInput(
+        label="Username of the person",
+        placeholder="Enter their Discord or Roblox username",
+        max_length=100,
+        required=True,
+    )
+    what_happened = discord.ui.TextInput(
+        label="What did they do?",
+        placeholder="Describe what happened and when",
+        style=discord.TextStyle.paragraph,
+        max_length=1500,
+        required=True,
+    )
+    proof_link = discord.ui.TextInput(
+        label="Proof link (optional)",
+        placeholder="Paste an image or video link, if available",
+        max_length=500,
+        required=False,
+    )
+
+    def __init__(self, bot):
+        super().__init__()
+        self.bot = bot
+
+    async def on_submit(self, interaction: discord.Interaction):
+        username = self.reported_username.value.strip()
+        description = self.what_happened.value.strip()
+        if not username or not description:
+            return await interaction.response.send_message(
+                "Please enter the username and describe what happened.", ephemeral=True
+            )
+        answers = [
+            ("Reported username", username),
+            ("What happened", description),
+        ]
+        if self.proof_link.value.strip():
+            answers.append(("Proof link", self.proof_link.value.strip()))
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        await create_ticket(
+            self.bot, interaction, "Report", answers,
+            reported_username=username,
+        )
+
+
+class ReportOpenButton(discord.ui.Button):
+    def __init__(self, bot):
+        super().__init__(
+            label="Report",
+            style=discord.ButtonStyle.danger,
+            custom_id="atc365:ticket:report",
+        )
+        self.bot = bot
+
+    async def callback(self, interaction: discord.Interaction):
+        await interaction.response.send_modal(ReportIntakeModal(self.bot))
+
+
 class TicketOpenButton(discord.ui.Button):
     def __init__(self, bot, ticket_type: str, label: str, custom_id: str):
         super().__init__(
@@ -115,16 +173,24 @@ class TicketPanelView(discord.ui.LayoutView):
                         self.bot, "Partnership", "Partnership Ticket", "atc365:ticket:partnership"
                     ),
                 ),
-                discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small),
+                discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.large),
+                discord.ui.Section(
+                    discord.ui.TextDisplay(
+                        "**Reports**\\n"
+                        "> Report someone for doing something in game, for example: trolling, "
+                        "hacking or something else."
+                    ),
+                    accessory=ReportOpenButton(self.bot),
+                ),
                 discord.ui.TextDisplay(
-                    "Please dont create troll tickets, creating one results in a warning"
+                    "-# Misusing the reports feature will result in a warning"
                 ),
                 accent_colour=None,
             )
         )
 
 
-async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str, answers):
+async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str, answers, reported_username: str = ""):
     if interaction.guild is None:
         return await interaction.followup.send(
             "Tickets can only be opened inside the ATC365 server.", ephemeral=True
@@ -142,6 +208,8 @@ async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str,
     env_name = (
         "TICKET_PARTNERSHIP_CATEGORY_ID"
         if ticket_type == "Partnership"
+        else "TICKET_REPORT_CATEGORY_ID"
+        if ticket_type == "Report"
         else "TICKET_SUPPORT_CATEGORY_ID"
     )
     category_id = env_int(env_name)
@@ -174,9 +242,18 @@ async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str,
     username = re.sub(
         r"[^a-z0-9-]", "", interaction.user.name.lower().replace(" ", "-")
     ).strip("-")[:35] or str(interaction.user.id)
-    prefix = "partnership" if ticket_type == "Partnership" else "support"
+    if ticket_type == "Partnership":
+        prefix = "partnership"
+        ticket_name = f"{prefix}-{username}"
+    elif ticket_type == "Report":
+        prefix = "report"
+        target_slug = re.sub(r"[^a-z0-9-]", "-", reported_username.lower()).strip("-")[:45]
+        ticket_name = f"report-{target_slug or 'user'}"
+    else:
+        prefix = "support"
+        ticket_name = f"{prefix}-{username}"
     channel = await interaction.guild.create_text_channel(
-        f"{prefix}-{username}"[:100],
+        ticket_name[:100],
         category=category if isinstance(category, discord.CategoryChannel) else None,
         overwrites=overwrites,
         topic=f"ATC365 ticket | opener={interaction.user.id} | type={ticket_type}",
@@ -225,6 +302,11 @@ async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str,
         ),
     )
     await channel.send(view=TicketControlsView(bot))
+    if ticket_type == "Report":
+        await channel.send(
+            "Please upload your screenshot or photo evidence directly in this ticket. "
+            "You can attach an image to your next message. Keep the original evidence unedited where possible."
+        )
     await interaction.followup.send(
         f"Your ticket has been created: {channel.mention}", ephemeral=True
     )
