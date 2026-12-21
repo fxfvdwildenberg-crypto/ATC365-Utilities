@@ -182,7 +182,7 @@ class ReportPanelView(discord.ui.LayoutView):
     def __init__(self, bot):
         super().__init__(timeout=None)
         self.add_item(discord.ui.Container(
-            discord.ui.TextDisplay("**Reports**\\n"),
+            discord.ui.TextDisplay("**Reports**\n"),
             discord.ui.Section(
                 discord.ui.TextDisplay(
                     "> Report someone for doing something in game, for example: Trolling, hacking or something else"
