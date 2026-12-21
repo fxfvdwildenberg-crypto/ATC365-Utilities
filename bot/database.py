@@ -48,7 +48,8 @@ class Database:
             current_count INTEGER NOT NULL DEFAULT 0, last_user_id INTEGER
         );
         """)
-        columns = await self.conn.execute_fetchall("PRAGMA table_info(tickets)")
+        async with self.conn.execute("PRAGMA table_info(tickets)") as cursor:
+            columns = await cursor.fetchall()
         if not any(column["name"] == "pending_close_at" for column in columns):
             await self.conn.execute("ALTER TABLE tickets ADD COLUMN pending_close_at REAL")
         await self.conn.commit()
