@@ -23,11 +23,16 @@ def staff_role_map() -> dict[str, int]:
     except (ValueError, TypeError):
         return {}
 
-async def send_log(guild: discord.Guild, embed: discord.Embed):
+def atc_embed(title: str, description: str = "") -> discord.ui.LayoutView:
+    view = discord.ui.LayoutView(timeout=None)
+    view.add_item(discord.ui.Container(
+        discord.ui.TextDisplay(f"**ATC365 | {title}**\n{description}"),
+        accent_colour=None,
+    ))
+    return view
+
+async def send_log(guild: discord.Guild, view: discord.ui.LayoutView):
     channel_id = env_int("LOG_CHANNEL_ID")
     channel = guild.get_channel(channel_id) if channel_id else None
     if isinstance(channel, discord.TextChannel):
-        await channel.send(embed=embed)
-
-def atc_embed(title: str, description: str = "") -> discord.Embed:
-    return discord.Embed(title=f"ATC365 | {title}", description=description, color=discord.Color.gold())
+        await channel.send(view=view)
