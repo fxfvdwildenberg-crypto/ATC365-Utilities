@@ -59,10 +59,11 @@ class ATC365Bot(commands.Bot):
         self.add_view_persistent_views()
 
     def add_view_persistent_views(self):
-        from bot.cogs.tickets import TicketPanelView, TicketControlsView
+        from bot.cogs.tickets import TicketPanelView, TicketControlsView, KeepTicketOpenView
         from bot.cogs.community import GiveawayJoinView, EventAttendView
         self.add_view(TicketPanelView(self))
         self.add_view(TicketControlsView(self))
+        self.add_view(KeepTicketOpenView(self))
         self.add_view(GiveawayJoinView(self))
         self.add_view(EventAttendView(self))
 
