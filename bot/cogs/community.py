@@ -9,7 +9,7 @@ class GiveawayJoinView(discord.ui.View):
         super().__init__(timeout=None)
         self.bot = bot
 
-    @discord.ui.button(label="Enter giveaway", style=discord.ButtonStyle.success, emoji="🎉", custom_id="atc365:giveaway:join")
+    @discord.ui.button(label="Enter giveaway", style=discord.ButtonStyle.success, custom_id="atc365:giveaway:join")
     async def join(self, interaction: discord.Interaction, button: discord.ui.Button):
         row = await self.bot.db.fetchone("SELECT ended FROM giveaways WHERE message_id=?", (interaction.message.id,))
         if not row or row["ended"]:
@@ -22,7 +22,7 @@ class EventAttendView(discord.ui.View):
         super().__init__(timeout=None)
         self.bot = bot
 
-    @discord.ui.button(label="Attend", style=discord.ButtonStyle.primary, emoji="📅", custom_id="atc365:event:attend")
+    @discord.ui.button(label="Attend", style=discord.ButtonStyle.primary, custom_id="atc365:event:attend")
     async def attend(self, interaction: discord.Interaction, button: discord.ui.Button):
         row = await self.bot.db.fetchone("SELECT message_id FROM events WHERE message_id=?", (interaction.message.id,))
         if not row:
@@ -61,7 +61,7 @@ class Community(commands.Cog):
                 try:
                     msg = await channel.fetch_message(row["message_id"])
                     await msg.edit(view=None)
-                    await channel.send("🎉 Giveaway ended! " + (", ".join(f"<@{u}>" for u in winners) if winners else "No valid entries.") + f"\n**Prize:** {row['prize']}")
+                    await channel.send("Giveaway ended. " + (", ".join(f"<@{u}>" for u in winners) if winners else "No valid entries.") + f"\n**Prize:** {row['prize']}")
                 except discord.HTTPException:
                     pass
             await self.bot.db.execute("UPDATE giveaways SET ended=1 WHERE message_id=?", (row["message_id"],))
