@@ -17,6 +17,16 @@ async def staff_role_only(interaction: discord.Interaction) -> bool:
 class Moderation(commands.Cog):
     def __init__(self, bot): self.bot = bot
 
+    async def cog_app_command_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError):
+        if isinstance(error, app_commands.CheckFailure):
+            message = "You need an ATC365 staff role to use moderation commands."
+            if interaction.response.is_done():
+                await interaction.followup.send(message, ephemeral=True)
+            else:
+                await interaction.response.send_message(message, ephemeral=True)
+            return
+        raise error
+
     @app_commands.command(name="kick", description="Kick a member from ATC365.")
     @app_commands.check(staff_role_only)
     async def kick(self, interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided"):
