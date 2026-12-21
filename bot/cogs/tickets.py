@@ -407,6 +407,21 @@ class Tickets(commands.Cog):
     def cog_unload(self):
         self.auto_close_loop.cancel()
 
+    @commands.Cog.listener()
+    async def on_message(self, message: discord.Message):
+        if message.author.bot or not message.guild:
+            return
+        row = await self.bot.db.fetchone(
+            "SELECT opener_id, pending_close_at FROM tickets WHERE channel_id=? AND status='open'",
+            (message.channel.id,),
+        )
+        if row and row["opener_id"] == message.author.id and row["pending_close_at"] is not None:
+            await self.bot.db.execute(
+                "UPDATE tickets SET pending_close_at=NULL WHERE channel_id=?",
+                (message.channel.id,),
+            )
+            await message.channel.send("The ticket closure request has been cancelled because the requester replied.")
+
     @tasks.loop(seconds=60)
     async def auto_close_loop(self):
         rows = await self.bot.db.fetchall(
