@@ -35,7 +35,7 @@ class Welcome(commands.Cog):
         if image_url:
             view.add_item(
                 discord.ui.MediaGallery(
-                    discord.ui.MediaGalleryItem(media=image_url)
+                    discord.MediaGalleryItem(media=image_url)
                 )
             )
         view.add_item(discord.ui.Container(
