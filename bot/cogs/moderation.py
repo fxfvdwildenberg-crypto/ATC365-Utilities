@@ -2,13 +2,23 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 from datetime import timedelta
-from bot.utils import atc_embed, send_log
+from bot.utils import atc_embed, send_log, staff_role_ids
+
+
+async def staff_role_only(interaction: discord.Interaction) -> bool:
+    # The server owner can always use moderation commands.
+    if interaction.guild and interaction.guild.owner_id == interaction.user.id:
+        return True
+    allowed_role_ids = set(staff_role_ids())
+    return isinstance(interaction.user, discord.Member) and any(
+        role.id in allowed_role_ids for role in interaction.user.roles
+    )
 
 class Moderation(commands.Cog):
     def __init__(self, bot): self.bot = bot
 
     @app_commands.command(name="kick", description="Kick a member from ATC365.")
-    @app_commands.checks.has_permissions(kick_members=True)
+    @app_commands.check(staff_role_only)
     async def kick(self, interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided"):
         if member.top_role >= interaction.user.top_role and interaction.guild.owner_id != interaction.user.id:
             return await interaction.response.send_message("You cannot kick someone with an equal or higher role.", ephemeral=True)
@@ -17,7 +27,7 @@ class Moderation(commands.Cog):
         await send_log(interaction.guild, atc_embed("Kick", f"{member} ({member.id})\nBy: {interaction.user.mention}\nReason: {reason}"))
 
     @app_commands.command(name="ban", description="Ban a member from ATC365.")
-    @app_commands.checks.has_permissions(ban_members=True)
+    @app_commands.check(staff_role_only)
     async def ban(self, interaction: discord.Interaction, member: discord.Member, reason: str = "No reason provided"):
         if member.top_role >= interaction.user.top_role and interaction.guild.owner_id != interaction.user.id:
             return await interaction.response.send_message("You cannot ban someone with an equal or higher role.", ephemeral=True)
@@ -26,7 +36,7 @@ class Moderation(commands.Cog):
         await send_log(interaction.guild, atc_embed("Ban", f"{member} ({member.id})\nBy: {interaction.user.mention}\nReason: {reason}"))
 
     @app_commands.command(name="timeout", description="Timeout a member for a number of minutes.")
-    @app_commands.checks.has_permissions(moderate_members=True)
+    @app_commands.check(staff_role_only)
     async def timeout(self, interaction: discord.Interaction, member: discord.Member, minutes: app_commands.Range[int, 1, 40320], reason: str = "No reason provided"):
         if member.top_role >= interaction.user.top_role and interaction.guild.owner_id != interaction.user.id:
             return await interaction.response.send_message("You cannot timeout someone with an equal or higher role.", ephemeral=True)
