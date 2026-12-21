@@ -29,17 +29,22 @@ class Welcome(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    def build_view(self) -> discord.ui.LayoutView:
+    def build_view(self, member: discord.abc.User | None = None) -> discord.ui.LayoutView:
         view = discord.ui.LayoutView(timeout=None)
-        image_url = os.getenv("WELCOME_IMAGE_URL", "").strip()
+        image_url = os.getenv("WELCOME_IMAGE_URL", "").strip() or "https://cdn.discordapp.com/attachments/1584498497359708210/1584580336577421375/4_20261221_114610_0003.png?ex=6b2a8af0&is=6b293970&hm=e30e9e6604a046191b738e123ac1b31ab82602de7572bffd857dda3a96e4734a&"
         if image_url:
             view.add_item(
                 discord.ui.MediaGallery(
                     discord.MediaGalleryItem(media=image_url)
                 )
             )
+        welcome_content = WELCOME_CONTENT
+        if member is not None:
+            welcome_content = welcome_content.replace(
+                "Welcome to ATC365 ", f"Welcome to ATC365 {member.mention} ", 1
+            )
         view.add_item(discord.ui.Container(
-            discord.ui.TextDisplay(WELCOME_CONTENT),
+            discord.ui.TextDisplay(welcome_content),
             accent_colour=12223744,
         ))
         return view
@@ -61,14 +66,14 @@ class Welcome(commands.Cog):
             return None
         return channel
 
-    async def send_welcome(self, channel: discord.TextChannel):
+    async def send_welcome(self, channel: discord.TextChannel, member: discord.abc.User | None = None):
         webhook = await channel.create_webhook(name="ATC365")
         try:
             await webhook.send(
-                view=self.build_view(),
+                view=self.build_view(member),
                 username="ATC365",
                 avatar_url=ATC365_AVATAR,
-                allowed_mentions=discord.AllowedMentions(roles=True, users=False, everyone=False),
+                allowed_mentions=discord.AllowedMentions(roles=True, users=True, everyone=False),
             )
         finally:
             await webhook.delete()
@@ -79,7 +84,7 @@ class Welcome(commands.Cog):
         if channel is None:
             return
         try:
-            await self.send_welcome(channel)
+            await self.send_welcome(channel, member)
             log.info("Sent welcome message for %s (%s) in %s.", member, member.id, channel.id)
         except discord.Forbidden:
             log.error("Bot needs Manage Webhooks and Send Messages in welcome channel %s.", channel.id)
@@ -100,7 +105,7 @@ class Welcome(commands.Cog):
                 ephemeral=True,
             )
         try:
-            await self.send_welcome(channel)
+            await self.send_welcome(channel, interaction.user)
         except discord.Forbidden:
             return await interaction.response.send_message(
                 "I need Manage Webhooks and Send Messages permissions in the welcome channel.",
