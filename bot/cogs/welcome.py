@@ -2,59 +2,113 @@ import logging
 import os
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 
-from bot.utils import env_int
+from bot.utils import env_int, staff_role_ids
 
 log = logging.getLogger("atc365.welcome")
+
+
+async def staff_role_only(interaction: discord.Interaction) -> bool:
+    if interaction.guild and interaction.guild.owner_id == interaction.user.id:
+        return True
+    allowed_role_ids = set(staff_role_ids())
+    return isinstance(interaction.user, discord.Member) and any(
+        role.id in allowed_role_ids for role in interaction.user.roles
+    )
 
 
 class Welcome(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @commands.Cog.listener()
-    async def on_member_join(self, member: discord.Member):
-        channel_id = env_int("WELCOME_CHANNEL_ID")
-        if not channel_id:
-            log.error("WELCOME_CHANNEL_ID is missing or invalid; welcome message not sent.")
-            return
-
-        channel = member.guild.get_channel(channel_id)
-        if channel is None:
-            try:
-                channel = await self.bot.fetch_channel(channel_id)
-            except discord.NotFound:
-                log.error("Welcome channel %s was not found.", channel_id)
-                return
-            except discord.Forbidden:
-                log.error("Bot cannot access welcome channel %s.", channel_id)
-                return
-            except discord.HTTPException:
-                log.exception("Could not fetch welcome channel %s.", channel_id)
-                return
-
-        if not isinstance(channel, discord.TextChannel) or channel.guild.id != member.guild.id:
-            log.error("WELCOME_CHANNEL_ID %s is not a text channel in guild %s.", channel_id, member.guild.id)
-            return
-
+    def build_message(self, member: discord.Member) -> str:
         template = os.getenv(
             "WELCOME_MESSAGE",
             "Welcome to **{server}**, {user}! You are member **#{member_count}**. Please read the server rules and enjoy your time at ATC365."
         )
-        message = template.format(
+        return template.format(
             server=member.guild.name,
             user=member.mention,
             member_count=member.guild.member_count or "unknown",
         )
 
+    async def get_welcome_channel(self, guild: discord.Guild):
+        channel_id = env_int("WELCOME_CHANNEL_ID")
+        if not channel_id:
+            log.error("WELCOME_CHANNEL_ID is missing or invalid.")
+            return None
+
+        channel = guild.get_channel(channel_id)
+        if channel is None:
+            try:
+                channel = await self.bot.fetch_channel(channel_id)
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                log.exception("Could not fetch welcome channel %s.", channel_id)
+                return None
+
+        if not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id:
+            log.error("WELCOME_CHANNEL_ID %s is not a text channel in guild %s.", channel_id, guild.id)
+            return None
+        return channel
+
+    @commands.Cog.listener()
+    async def on_member_join(self, member: discord.Member):
+        channel = await self.get_welcome_channel(member.guild)
+        if channel is None:
+            return
+
         try:
-            await channel.send(message)
+            await channel.send(self.build_message(member))
             log.info("Sent welcome message for %s (%s) in %s.", member, member.id, channel.id)
         except discord.Forbidden:
             log.error("Bot lacks permission to send messages in welcome channel %s.", channel.id)
         except discord.HTTPException:
             log.exception("Failed to send welcome message in channel %s.", channel.id)
+
+    @app_commands.command(name="test_welcome", description="Send a test welcome message in the welcome channel.")
+    @app_commands.check(staff_role_only)
+    async def test_welcome(self, interaction: discord.Interaction):
+        if interaction.guild is None or not isinstance(interaction.user, discord.Member):
+            return await interaction.response.send_message(
+                "This command can only be used inside the ATC365 server.", ephemeral=True
+            )
+
+        channel = await self.get_welcome_channel(interaction.guild)
+        if channel is None:
+            return await interaction.response.send_message(
+                "I could not find the configured welcome channel. Check WELCOME_CHANNEL_ID in the .env file.",
+                ephemeral=True,
+            )
+
+        try:
+            await channel.send(self.build_message(interaction.user))
+        except discord.Forbidden:
+            return await interaction.response.send_message(
+                "I cannot send messages in the welcome channel. Check my channel permissions.",
+                ephemeral=True,
+            )
+        except discord.HTTPException:
+            log.exception("Failed to send test welcome message.")
+            return await interaction.response.send_message(
+                "Discord returned an error while I was sending the test message. Check the bot console.",
+                ephemeral=True,
+            )
+
+        await interaction.response.send_message(
+            f"Test welcome message sent in {channel.mention}.", ephemeral=True
+        )
+
+    async def cog_app_command_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError):
+        if isinstance(error, app_commands.CheckFailure):
+            message = "You need an ATC365 staff role to use this command."
+            if interaction.response.is_done():
+                await interaction.followup.send(message, ephemeral=True)
+            else:
+                await interaction.response.send_message(message, ephemeral=True)
+            return
+        raise error
 
 
 async def setup(bot):
