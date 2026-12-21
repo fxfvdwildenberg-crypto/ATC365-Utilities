@@ -1,4 +1,5 @@
 import logging
+import os
 
 import discord
 from discord import app_commands
@@ -30,6 +31,13 @@ class Welcome(commands.Cog):
 
     def build_view(self) -> discord.ui.LayoutView:
         view = discord.ui.LayoutView(timeout=None)
+        image_url = os.getenv("WELCOME_IMAGE_URL", "").strip()
+        if image_url:
+            view.add_item(
+                discord.ui.MediaGallery(
+                    discord.ui.MediaGalleryItem(media=image_url)
+                )
+            )
         view.add_item(discord.ui.Container(
             discord.ui.TextDisplay(WELCOME_CONTENT),
             accent_colour=12223744,
