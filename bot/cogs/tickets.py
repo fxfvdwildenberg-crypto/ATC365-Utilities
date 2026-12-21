@@ -203,15 +203,6 @@ async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str,
             "Tickets can only be opened inside the ATC365 server.", ephemeral=True
         )
 
-    existing = await bot.db.fetchone(
-        "SELECT channel_id FROM tickets WHERE guild_id=? AND opener_id=? AND status='open'",
-        (interaction.guild_id, interaction.user.id),
-    )
-    if existing and interaction.guild.get_channel(existing["channel_id"]):
-        return await interaction.followup.send(
-            f"You already have an open ticket: <#{existing['channel_id']}>", ephemeral=True
-        )
-
     env_name = (
         "TICKET_PARTNERSHIP_CATEGORY_ID"
         if ticket_type == "Partnership"
@@ -540,8 +531,11 @@ class Tickets(commands.Cog):
             opener = channel.guild.get_member(row["opener_id"])
             if opener:
                 await channel.set_permissions(opener, view_channel=True, send_messages=False, read_message_history=True)
-            await channel.edit(name=f"closed-{channel.name}"[:95])
-            await channel.send("This ticket was automatically closed because there was no response to the closure request.")
+            await channel.send(
+                "This ticket has been closed due to no response to the closure request. "
+                "The ticket channel will now be deleted. A transcript has been saved."
+            )
+            await channel.delete(reason="Ticket automatically closed after 24 hours without a response.")
 
     @auto_close_loop.before_loop
     async def before_auto_close(self):
