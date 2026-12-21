@@ -173,21 +173,25 @@ class TicketPanelView(discord.ui.LayoutView):
                         self.bot, "Partnership", "Partnership Ticket", "atc365:ticket:partnership"
                     ),
                 ),
-                discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.large),
-                discord.ui.Section(
-                    discord.ui.TextDisplay(
-                        "**Reports**\\n"
-                        "> Report someone for doing something in game, for example: trolling, "
-                        "hacking or something else."
-                    ),
-                    accessory=ReportOpenButton(self.bot),
-                ),
-                discord.ui.TextDisplay(
-                    "-# Misusing the reports feature will result in a warning"
-                ),
-                accent_colour=None,
+
             )
         )
+
+
+class ReportPanelView(discord.ui.LayoutView):
+    def __init__(self, bot):
+        super().__init__(timeout=None)
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay("**Reports**\\n"),
+            discord.ui.Section(
+                discord.ui.TextDisplay(
+                    "> Report someone for doing something in game, for example: Trolling, hacking or something else"
+                ),
+                accessory=ReportOpenButton(bot),
+            ),
+            discord.ui.TextDisplay("-# Misusing the reports feature will result in a warning"),
+            accent_colour=16711680,
+        ))
 
 
 async def create_ticket(bot, interaction: discord.Interaction, ticket_type: str, answers, reported_username: str = ""):
@@ -545,6 +549,35 @@ class Tickets(commands.Cog):
     async def ticket_panel(self, interaction: discord.Interaction):
         await interaction.channel.send(view=TicketPanelView(self.bot))
         await interaction.response.send_message("Ticket panel posted.", ephemeral=True)
+
+
+    @app_commands.command(name="report_panel", description="Post the ATC365 report panel in its dedicated channel.")
+    @app_commands.checks.has_permissions(manage_guild=True)
+    async def report_panel(self, interaction: discord.Interaction):
+        channel_id = env_int("REPORT_PANEL_CHANNEL_ID")
+        channel = interaction.guild.get_channel(channel_id) if interaction.guild and channel_id else None
+        if not isinstance(channel, discord.TextChannel):
+            return await interaction.response.send_message(
+                "Set REPORT_PANEL_CHANNEL_ID to the dedicated report panel channel in the .env file.",
+                ephemeral=True,
+            )
+        try:
+            webhook = await channel.create_webhook(name="ATC365")
+            try:
+                await webhook.send(
+                    view=ReportPanelView(self.bot),
+                    username="ATC365",
+                    avatar_url="https://api.dweeb.faizo.net/api/avatar/78264faac039a6384262c38a6076dcbc5b36649b75f893a37ae21aeee3fee950.png",
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            finally:
+                await webhook.delete()
+        except discord.Forbidden:
+            return await interaction.response.send_message(
+                "I need Manage Webhooks and Send Messages permissions in the report panel channel.",
+                ephemeral=True,
+            )
+        await interaction.response.send_message(f"Report panel posted in {channel.mention}.", ephemeral=True)
 
     @app_commands.command(
         name="ticket_greeting",
