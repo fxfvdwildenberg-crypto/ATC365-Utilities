@@ -90,13 +90,13 @@ class TicketPanelView(discord.ui.LayoutView):
                     "> We kindly ask that you maintain communication when submitting tickets. "
                     "We understand responses may take some time, please ensure you follow up "
                     "within a reasonable period.\n\n"
-                    "> <:badge:1508873552047243364> Any tickets left inactive for 24 hours "
+                    "> Any tickets left inactive for 24 hours "
                     "will be automatically closed."
                 ),
                 discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.large),
                 discord.ui.Section(
                     discord.ui.TextDisplay(
-                        "<:support:1539636928402685952> **General Support:**\n"
+                        "**General Support:**\n"
                         "> *Open this ticket for any questions and/or concerns you may have "
                         "about the server that a staff member would be able to assist you with.*"
                     ),
@@ -106,7 +106,7 @@ class TicketPanelView(discord.ui.LayoutView):
                 ),
                 discord.ui.Section(
                     discord.ui.TextDisplay(
-                        "<:contact:1508875958977953793> **Partner Support:**\n"
+                        "**Partner Support:**\n"
                         "> *Open this ticket to request a partnership with our server. Your "
                         "server must follow all requirements, and follow Discord and Roblox "
                         "TOS and a drama free community.*"
@@ -306,6 +306,25 @@ class TicketControlsView(discord.ui.View):
             (interaction.channel_id,),
         )
         await interaction.response.send_message("Ticket reopened.")
+
+
+class KeepTicketOpenView(discord.ui.LayoutView):
+    def __init__(self, bot, reason=""):
+        super().__init__(timeout=None)
+        self.bot = bot
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay(
+                "**Ticket closure requested**\\n"
+                f"Staff has requested to close this ticket. Reason: {reason}\\n\\n"
+                "Reply in this ticket or select **Keep open** within 24 hours. "
+                "If there is no response, the ticket will automatically close."
+            ),
+            discord.ui.Section(
+                discord.ui.TextDisplay("You can keep this ticket open if you still need help."),
+                accessory=KeepTicketOpenButton(bot),
+            ),
+            accent_colour=None,
+        ))
 
 
 class KeepTicketOpenButton(discord.ui.Button):
