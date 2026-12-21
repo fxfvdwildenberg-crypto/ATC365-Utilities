@@ -181,6 +181,9 @@ class TicketPanelView(discord.ui.LayoutView):
 class ReportPanelView(discord.ui.LayoutView):
     def __init__(self, bot):
         super().__init__(timeout=None)
+        image_url = os.getenv("REPORT_PANEL_IMAGE_URL", "").strip()
+        if image_url:
+            self.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(media=image_url)))
         self.add_item(discord.ui.Container(
             discord.ui.TextDisplay("**Reports**\n"),
             discord.ui.Section(
