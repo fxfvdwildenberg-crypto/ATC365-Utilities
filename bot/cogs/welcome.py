@@ -10,7 +10,7 @@ from bot.utils import env_int, staff_role_ids
 log = logging.getLogger("atc365.welcome")
 ATC365_AVATAR = "https://api.dweeb.faizo.net/api/avatar/78264faac039a6384262c38a6076dcbc5b36649b75f893a37ae21aeee3fee950.png"
 WELCOME_CONTENT = (
-    "Welcome to ATC365\n\n"
+    "Welcome to ATC365 <@&1538417983838494731>\n\n"
     "ATC365 Is the most realistic Roblox ATC server by studying ICAO phraseology, rules and practices to give you the most realistic experience!\n\n"
     "Enjoy your stay!"
 )
@@ -73,7 +73,7 @@ class Welcome(commands.Cog):
                 view=self.build_view(member),
                 username="ATC365",
                 avatar_url=ATC365_AVATAR,
-                allowed_mentions=discord.AllowedMentions(roles=True, users=True, everyone=False),
+                allowed_mentions=discord.AllowedMentions(roles=False, users=True, everyone=False),
             )
         finally:
             await webhook.delete()
