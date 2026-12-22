@@ -48,7 +48,7 @@ class RobloxVerification(commands.Cog):
             headers = {"Range": f"{offset}-{offset + 999}", "Range-Unit": "items"}
             url = f"{base_url}/rest/v1/profiles"
             params = {
-                "select": "discord_id,roblox_username",
+                "select": "discord_id,roblox_username,country",
                 "discord_id": "not.is.null",
                 "roblox_username": "not.is.null",
                 "order": "id.asc",
@@ -90,9 +90,11 @@ class RobloxVerification(commands.Cog):
             log.exception("Could not retrieve verified ATC365 profiles from Supabase.")
             return
 
+        welcome_cog = self.bot.get_cog("Welcome")
         for profile in profiles:
             discord_id = str(profile.get("discord_id") or "").strip()
             roblox_username = str(profile.get("roblox_username") or "").strip()
+            country = str(profile.get("country") or "").strip()
             if not discord_id.isdigit() or not roblox_username:
                 continue
 
@@ -107,20 +109,31 @@ class RobloxVerification(commands.Cog):
                     log.warning("Could not fetch Discord member %s.", member_id, exc_info=True)
                     continue
 
+            role_was_added = False
             if role not in member.roles:
                 try:
                     await member.add_roles(role, reason="ATC365 website Roblox verification completed")
+                    role_was_added = True
                 except (discord.Forbidden, discord.HTTPException):
                     log.warning("Could not assign Verified role to %s (%s).", member, member.id, exc_info=True)
+                    continue
 
             if member.nick != roblox_username:
                 try:
-                    await member.edit(
-                        nick=roblox_username,
-                        reason="ATC365 website Roblox verification completed",
-                    )
+                    await member.edit(nick=roblox_username, reason="ATC365 website Roblox verification completed")
                 except (discord.Forbidden, discord.HTTPException):
                     log.warning("Could not set Roblox nickname for %s (%s).", member, member.id, exc_info=True)
+
+            # Send welcome only after Discord confirms that the Verified role was added.
+            if role_was_added and welcome_cog is not None:
+                channel = await welcome_cog.get_welcome_channel(guild)
+                if channel is not None:
+                    try:
+                        from bot.cogs.welcome import language_for_country
+                        await welcome_cog.send_welcome(channel, member, language_for_country(country))
+                        log.info("Sent post-verification welcome for %s (%s).", member, member.id)
+                    except (discord.Forbidden, discord.HTTPException):
+                        log.exception("Could not send post-verification welcome for %s.", member.id)
 
     @sync_verified_members.before_loop
     async def before_sync(self):
