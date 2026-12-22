@@ -36,7 +36,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Set `GUILD_ID` to your ATC365 server ID for fast command registration while testing. For automatic Roblox verification sync, set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `VERIFIED_ROLE_ID` in the hosting environment. The service-role key is a private server secret: never put it in website/browser code or commit it to GitHub. The bot checks linked profiles approximately every 45 seconds and applies the role/nickname to members who are in the configured server.
+Set `GUILD_ID` to your ATC365 server ID for fast command registration while testing. For automatic Roblox verification sync, set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `VERIFIED_ROLE_ID` in the hosting environment. The service-role key is a private server secret: never put it in website/browser code or commit it to GitHub. The bot checks linked profiles every 5 seconds, so newly completed website verifications are usually applied within a few seconds. Discord role hierarchy and channel permissions still apply.
 Set `SYNC_COMMANDS=true` for one startup when you need to register or update slash commands, then set it back to `false`. With it disabled, ordinary restarts do not send command-sync requests.
 
 ## Configure ticket categories and staff roles
