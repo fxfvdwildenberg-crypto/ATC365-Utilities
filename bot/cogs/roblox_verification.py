@@ -67,7 +67,7 @@ class RobloxVerification(commands.Cog):
             offset += len(batch)
         return profiles
 
-    @tasks.loop(seconds=45)
+    @tasks.loop(seconds=5)
     async def sync_verified_members(self):
         guild_id = int(os.getenv("GUILD_ID", "0") or 0)
         role_id = int(os.getenv("VERIFIED_ROLE_ID", str(DEFAULT_VERIFIED_ROLE_ID)) or DEFAULT_VERIFIED_ROLE_ID)
@@ -81,7 +81,7 @@ class RobloxVerification(commands.Cog):
             return
         role = guild.get_role(role_id)
         if role is None:
-            log.error("Verified role %s was not found in guild %s.", role_id, guild_id)
+            log.error("Verified role %s was not found in guild %s", role_id, guild_id)
             return
 
         try:
