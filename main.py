@@ -25,6 +25,7 @@ EXTENSIONS = [
     "bot.cogs.staff",
     "bot.cogs.counting",
     "bot.cogs.welcome",
+    "bot.cogs.roblox_verification",
 ]
 
 
