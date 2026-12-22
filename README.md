@@ -12,6 +12,7 @@ A modular Discord bot for ATC365 built with Python 3.11+ and discord.py 2.x.
 - Event announcements with Attend button and opt-in reminders
 - Welcome embed for new members, with avatar thumbnail and configurable message
 - Counting channel game with persistent count/user state
+- Automatic Roblox verification sync: assigns the Verified role and sets the Discord nickname to the linked Roblox username
 - SQLite persistence and environment-based configuration
 
 ## Setup
@@ -21,6 +22,7 @@ A modular Discord bot for ATC365 built with Python 3.11+ and discord.py 2.x.
    - Manage Channels, Manage Roles, Manage Messages
    - Kick Members, Ban Members, Moderate Members
    - Send Messages, Embed Links, Read Message History, View Channels
+   - Manage Nicknames (the bot's highest role must be above the Verified role)
 4. Copy `.env.example` to `.env` and fill in the values.
 5. Install dependencies and run:
 
@@ -34,7 +36,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Set `GUILD_ID` to your ATC365 server ID for fast command registration while testing.
+Set `GUILD_ID` to your ATC365 server ID for fast command registration while testing. For automatic Roblox verification sync, set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `VERIFIED_ROLE_ID` in the hosting environment. The service-role key is a private server secret: never put it in website/browser code or commit it to GitHub. The bot checks linked profiles approximately every 45 seconds and applies the role/nickname to members who are in the configured server.
 Set `SYNC_COMMANDS=true` for one startup when you need to register or update slash commands, then set it back to `false`. With it disabled, ordinary restarts do not send command-sync requests.
 
 ## Configure ticket categories and staff roles
