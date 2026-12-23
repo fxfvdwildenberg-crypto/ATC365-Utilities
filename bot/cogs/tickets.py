@@ -356,7 +356,7 @@ class TicketControlsView(discord.ui.View):
                 await webhook.delete()
         except discord.Forbidden:
             await interaction.channel.send(
-                f"**{interaction.user.display_name}**\\n{greeting_text}"
+                f"**{interaction.user.display_name}**\n{greeting_text}"
             )
         await interaction.followup.send("Ticket claimed.", ephemeral=True)
 
@@ -405,8 +405,8 @@ class KeepTicketOpenView(discord.ui.LayoutView):
         self.bot = bot
         self.add_item(discord.ui.Container(
             discord.ui.TextDisplay(
-                "**Ticket closure requested**\\n"
-                f"Staff has requested to close this ticket. Reason: {reason}\\n\\n"
+                "**Ticket closure requested**\n"
+                f"Staff has requested to close this ticket. Reason: {reason}\n\n"
                 "Reply in this ticket or select **Keep open** within 24 hours. "
                 "If there is no response, the ticket will automatically close."
             ),
