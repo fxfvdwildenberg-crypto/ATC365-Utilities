@@ -67,7 +67,7 @@ class RobloxVerification(commands.Cog):
             offset += len(batch)
         return profiles
 
-    @tasks.loop(seconds=5)
+    @tasks.loop(seconds=45)
     async def sync_verified_members(self):
         guild_id = int(os.getenv("GUILD_ID", "0") or 0)
         role_id = int(os.getenv("VERIFIED_ROLE_ID", str(DEFAULT_VERIFIED_ROLE_ID)) or DEFAULT_VERIFIED_ROLE_ID)
@@ -91,6 +91,11 @@ class RobloxVerification(commands.Cog):
             return
 
         welcome_cog = self.bot.get_cog("Welcome")
+        roles_added = 0
+        welcomes_sent = 0
+        already_verified = 0
+
+        log.info("Starting verified-member backfill: checking %s linked profiles.", len(profiles))
         for profile in profiles:
             discord_id = str(profile.get("discord_id") or "").strip()
             roblox_username = str(profile.get("roblox_username") or "").strip()
@@ -114,9 +119,14 @@ class RobloxVerification(commands.Cog):
                 try:
                     await member.add_roles(role, reason="ATC365 website Roblox verification completed")
                     role_was_added = True
+                    roles_added += 1
+                    log.info("Assigned Verified role to existing linked account %s (%s).", member, member.id)
                 except (discord.Forbidden, discord.HTTPException):
                     log.warning("Could not assign Verified role to %s (%s).", member, member.id, exc_info=True)
                     continue
+
+            else:
+                already_verified += 1
 
             if member.nick != roblox_username:
                 try:
@@ -131,6 +141,7 @@ class RobloxVerification(commands.Cog):
                     try:
                         from bot.cogs.welcome import language_for_country
                         await welcome_cog.send_welcome(channel, member, language_for_country(country))
+                        welcomes_sent += 1
                         log.info("Sent post-verification welcome for %s (%s).", member, member.id)
                     except (discord.Forbidden, discord.HTTPException):
                         log.exception("Could not send post-verification welcome for %s.", member.id)
@@ -138,6 +149,7 @@ class RobloxVerification(commands.Cog):
     @sync_verified_members.before_loop
     async def before_sync(self):
         await self.bot.wait_until_ready()
+        log.info("Verified-member backfill is ready; linked accounts will be checked on startup and every 45 seconds.")
 
 
 async def setup(bot: commands.Bot):
