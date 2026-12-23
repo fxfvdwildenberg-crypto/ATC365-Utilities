@@ -49,7 +49,14 @@ class TicketIntakeModal(discord.ui.Modal):
                 "Please complete every field before submitting.", ephemeral=True
             )
         await interaction.response.defer(ephemeral=True, thinking=True)
-        await create_ticket(self.bot, interaction, self.ticket_type, answers)
+        try:
+            await create_ticket(self.bot, interaction, self.ticket_type, answers)
+        except Exception:
+            import logging
+            logging.getLogger("atc365.tickets").exception("Ticket creation failed")
+            await interaction.followup.send(
+                "I couldn't create your ticket. Please contact ATC365 staff.", ephemeral=True
+            )
 
 
 class ReportIntakeModal(discord.ui.Modal, title="Report someone"):
@@ -91,10 +98,17 @@ class ReportIntakeModal(discord.ui.Modal, title="Report someone"):
         if self.proof_link.value.strip():
             answers.append(("Proof link", self.proof_link.value.strip()))
         await interaction.response.defer(ephemeral=True, thinking=True)
-        await create_ticket(
-            self.bot, interaction, "Report", answers,
-            reported_username=username,
-        )
+        try:
+            await create_ticket(
+                self.bot, interaction, "Report", answers,
+                reported_username=username,
+            )
+        except Exception:
+            import logging
+            logging.getLogger("atc365.tickets").exception("Report ticket creation failed")
+            await interaction.followup.send(
+                "I couldn't create your report. Please contact ATC365 staff.", ephemeral=True
+            )
 
 
 class ReportOpenButton(discord.ui.Button):
@@ -321,12 +335,13 @@ class TicketControlsView(discord.ui.View):
             return await interaction.response.send_message(
                 "Only ATC365 staff can claim tickets.", ephemeral=True
             )
+        await interaction.response.defer(ephemeral=True, thinking=True)
         row = await self.bot.db.fetchone(
             "SELECT * FROM tickets WHERE channel_id=? AND status='open'",
             (interaction.channel_id,),
         )
         if not row:
-            return await interaction.response.send_message(
+            return await interaction.followup.send(
                 "This ticket is not open.", ephemeral=True
             )
         await self.bot.db.execute(
@@ -343,7 +358,6 @@ class TicketControlsView(discord.ui.View):
             else f"Hello! I'm {interaction.user.mention}, and I'll be helping you with this ticket."
         )
         greeting_text = greeting.replace("{user}", interaction.user.mention)
-        await interaction.response.defer(ephemeral=True)
         try:
             webhook = await interaction.channel.create_webhook(name="ATC365 Ticket Greeting")
             try:
@@ -374,11 +388,12 @@ class TicketControlsView(discord.ui.View):
             return await interaction.response.send_message(
                 "Only staff can reopen tickets.", ephemeral=True
             )
+        await interaction.response.defer(ephemeral=True, thinking=True)
         row = await self.bot.db.fetchone(
             "SELECT * FROM tickets WHERE channel_id=?", (interaction.channel_id,)
         )
         if not row or row["status"] != "closed":
-            return await interaction.response.send_message(
+            return await interaction.followup.send(
                 "This ticket is not closed.", ephemeral=True
             )
         await interaction.channel.set_permissions(
@@ -396,7 +411,7 @@ class TicketControlsView(discord.ui.View):
             "UPDATE tickets SET status='open' WHERE channel_id=?",
             (interaction.channel_id,),
         )
-        await interaction.response.send_message("Ticket reopened.")
+        await interaction.followup.send("Ticket reopened.", ephemeral=True)
 
 
 class KeepTicketOpenView(discord.ui.LayoutView):
@@ -428,12 +443,13 @@ class CloseTicketNowButton(discord.ui.Button):
         self.bot = bot
 
     async def callback(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
         row = await self.bot.db.fetchone(
             "SELECT opener_id, status FROM tickets WHERE channel_id=?",
             (interaction.channel_id,),
         )
         if not row or row["status"] != "open":
-            return await interaction.response.send_message(
+            return await interaction.followup.send(
                 "This ticket is no longer open.", ephemeral=True
             )
         if interaction.user.id != row["opener_id"] and not is_staff(interaction.user):
@@ -441,8 +457,8 @@ class CloseTicketNowButton(discord.ui.Button):
                 "Only the ticket requester or staff can close this ticket.", ephemeral=True
             )
 
-        await interaction.response.send_message(
-            "This ticket is being closed. A transcript has been saved."
+        await interaction.followup.send(
+            "This ticket is being closed. A transcript has been saved.", ephemeral=True
         )
         await self.bot.db.execute(
             "UPDATE tickets SET status='closed', pending_close_at=NULL WHERE channel_id=?",
@@ -458,19 +474,20 @@ class KeepTicketOpenButton(discord.ui.Button):
         self.bot = bot
 
     async def callback(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
         row = await self.bot.db.fetchone(
             "SELECT opener_id, status FROM tickets WHERE channel_id=?",
             (interaction.channel_id,),
         )
         if not row or row["status"] != "open":
-            return await interaction.response.send_message("This ticket is no longer open.", ephemeral=True)
+            return await interaction.followup.send("This ticket is no longer open.", ephemeral=True)
         if interaction.user.id != row["opener_id"] and not is_staff(interaction.user):
-            return await interaction.response.send_message("Only the ticket requester or staff can keep this ticket open.", ephemeral=True)
+            return await interaction.followup.send("Only the ticket requester or staff can keep this ticket open.", ephemeral=True)
         await self.bot.db.execute(
             "UPDATE tickets SET pending_close_at=NULL WHERE channel_id=?",
             (interaction.channel_id,),
         )
-        await interaction.response.send_message("The closure request has been cancelled. The ticket will remain open.")
+        await interaction.followup.send("The closure request has been cancelled. The ticket will remain open.", ephemeral=True)
         self.disabled = True
         await interaction.message.edit(view=self.view)
 
@@ -487,12 +504,13 @@ class CloseTicketModal(discord.ui.Modal, title="Request ticket closure"):
         self.bot = bot
 
     async def on_submit(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
         row = await self.bot.db.fetchone(
             "SELECT * FROM tickets WHERE channel_id=? AND status='open'",
             (interaction.channel_id,),
         )
         if not row:
-            return await interaction.response.send_message(
+            return await interaction.followup.send(
                 "This ticket is not open.", ephemeral=True
             )
         deadline = time.time() + 24 * 60 * 60
@@ -500,7 +518,7 @@ class CloseTicketModal(discord.ui.Modal, title="Request ticket closure"):
             "UPDATE tickets SET pending_close_at=? WHERE channel_id=?",
             (deadline, interaction.channel_id),
         )
-        await interaction.response.send_message(view=KeepTicketOpenView(self.bot, self.reason.value))
+        await interaction.followup.send(view=KeepTicketOpenView(self.bot, self.reason.value))
 
 
 async def make_transcript(channel):
@@ -578,8 +596,9 @@ class Tickets(commands.Cog):
     @app_commands.command(name="ticket_panel", description="Post the ATC365 ticket panel.")
     @app_commands.checks.has_permissions(manage_guild=True)
     async def ticket_panel(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await interaction.channel.send(view=TicketPanelView(self.bot))
-        await interaction.response.send_message("Ticket panel posted.", ephemeral=True)
+        await interaction.followup.send("Ticket panel posted.", ephemeral=True)
 
 
     @app_commands.command(name="report_panel", description="Post the ATC365 report panel in its dedicated channel.")
@@ -592,6 +611,7 @@ class Tickets(commands.Cog):
                 "Set REPORT_PANEL_CHANNEL_ID to the dedicated report panel channel in the .env file.",
                 ephemeral=True,
             )
+        await interaction.response.defer(ephemeral=True, thinking=True)
         try:
             webhook = await channel.create_webhook(name="ATC365")
             try:
@@ -604,11 +624,11 @@ class Tickets(commands.Cog):
             finally:
                 await webhook.delete()
         except discord.Forbidden:
-            return await interaction.response.send_message(
+            return await interaction.followup.send(
                 "I need Manage Webhooks and Send Messages permissions in the report panel channel.",
                 ephemeral=True,
             )
-        await interaction.response.send_message(f"Report panel posted in {channel.mention}.", ephemeral=True)
+        await interaction.followup.send(f"Report panel posted in {channel.mention}.", ephemeral=True)
 
     @app_commands.command(
         name="ticket_greeting",
@@ -623,12 +643,13 @@ class Tickets(commands.Cog):
             return await interaction.response.send_message(
                 "Greeting must be between 1 and 300 characters.", ephemeral=True
             )
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await self.bot.db.execute(
             "INSERT INTO staff_greetings(user_id,greeting) VALUES(?,?) "
             "ON CONFLICT(user_id) DO UPDATE SET greeting=excluded.greeting",
             (interaction.user.id, message.strip()),
         )
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Your ticket claim greeting has been saved. Use the {user} placeholder "
             "where you want your mention to appear.",
             ephemeral=True,
