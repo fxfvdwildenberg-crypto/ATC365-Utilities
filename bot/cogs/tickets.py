@@ -410,12 +410,46 @@ class KeepTicketOpenView(discord.ui.LayoutView):
                 "Reply in this ticket or select **Keep open** within 24 hours. "
                 "If there is no response, the ticket will automatically close."
             ),
-            discord.ui.Section(
-                discord.ui.TextDisplay("You can keep this ticket open if you still need help."),
-                accessory=KeepTicketOpenButton(bot),
+            discord.ui.ActionRow(
+                KeepTicketOpenButton(bot),
+                CloseTicketNowButton(bot),
             ),
             accent_colour=None,
         ))
+
+
+class CloseTicketNowButton(discord.ui.Button):
+    def __init__(self, bot):
+        super().__init__(
+            label="Close",
+            style=discord.ButtonStyle.danger,
+            custom_id="atc365:ticket:close_now",
+        )
+        self.bot = bot
+
+    async def callback(self, interaction: discord.Interaction):
+        row = await self.bot.db.fetchone(
+            "SELECT opener_id, status FROM tickets WHERE channel_id=?",
+            (interaction.channel_id,),
+        )
+        if not row or row["status"] != "open":
+            return await interaction.response.send_message(
+                "This ticket is no longer open.", ephemeral=True
+            )
+        if interaction.user.id != row["opener_id"] and not is_staff(interaction.user):
+            return await interaction.response.send_message(
+                "Only the ticket requester or staff can close this ticket.", ephemeral=True
+            )
+
+        await interaction.response.send_message(
+            "This ticket is being closed. A transcript has been saved."
+        )
+        await self.bot.db.execute(
+            "UPDATE tickets SET status='closed', pending_close_at=NULL WHERE channel_id=?",
+            (interaction.channel_id,),
+        )
+        await make_transcript(interaction.channel)
+        await interaction.channel.delete(reason="Ticket closed using the close button.")
 
 
 class KeepTicketOpenButton(discord.ui.Button):
