@@ -26,6 +26,7 @@ EXTENSIONS = [
     "bot.cogs.counting",
     "bot.cogs.welcome",
     "bot.cogs.roblox_verification",
+    "bot.cogs.channel_inventory",
 ]
 
 
