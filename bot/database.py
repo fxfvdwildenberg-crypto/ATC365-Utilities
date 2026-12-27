@@ -47,6 +47,18 @@ class Database:
             guild_id INTEGER PRIMARY KEY, channel_id INTEGER NOT NULL,
             current_count INTEGER NOT NULL DEFAULT 0, last_user_id INTEGER
         );
+        CREATE TABLE IF NOT EXISTS channel_inventory (
+            guild_id INTEGER NOT NULL,
+            channel_id INTEGER NOT NULL,
+            channel_name TEXT NOT NULL,
+            channel_type TEXT NOT NULL,
+            category_id INTEGER,
+            category_name TEXT,
+            position INTEGER NOT NULL DEFAULT 0,
+            is_nsfw INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (guild_id, channel_id)
+        );
         """)
         async with self.conn.execute("PRAGMA table_info(tickets)") as cursor:
             columns = await cursor.fetchall()
